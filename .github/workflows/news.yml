@@ -15,7 +15,7 @@ on:
         required: true
         default: rss
         type: choice
-        options: [rss, econ_daily, econ_weekly, earnings_daily, earnings_weekly]
+        options: [rss, check, econ_daily, econ_weekly, earnings_daily, earnings_weekly]
 
 permissions:
   contents: write

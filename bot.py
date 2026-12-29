@@ -71,7 +71,7 @@ def post(webhook_url: str, content: str = "", embeds: list | None = None) -> Non
         payload["embeds"] = embeds
     for _ in range(3):
         try:
-            r = requests.post(webhook_url, json=payload, timeout=20)
+            r = requests.post(webhook_url, params={"wait": "true"}, json=payload, timeout=20)
         except requests.RequestException as e:  # Fehlermeldung ohne URL
             sys.exit(f"Discord nicht erreichbar: {type(e).__name__}")
         if r.status_code == 429:  # Rate-Limit von Discord
@@ -79,6 +79,7 @@ def post(webhook_url: str, content: str = "", embeds: list | None = None) -> Non
             continue
         if not r.ok:  # nur Statuscode ausgeben, niemals die Webhook-URL
             sys.exit(f"Discord-Fehler: HTTP {r.status_code}")
+        print(f"Gepostet in Kanal-ID {r.json().get('channel_id')}")  # Kanal-ID ist nicht geheim
         time.sleep(1)  # Discord-Webhooks: max. ~30 Nachrichten/Minute
         return
 

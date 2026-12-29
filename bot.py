@@ -14,6 +14,7 @@ Benötigte Umgebungsvariablen (als GitHub-Secrets anlegen):
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -62,6 +63,10 @@ def webhook(name: str) -> str:
     url = os.environ.get(name, "").strip()
     if not url:
         sys.exit(f"Fehlendes Secret: {name}")
+    if not re.match(r"^https://(ptb\.|canary\.)?discord(app)?\.com/api/(v\d+/)?webhooks/\d+/[\w-]+$", url):
+        # Inhalt wird bewusst nicht ausgegeben
+        sys.exit(f"Secret {name} ist keine gültige Discord-Webhook-URL "
+                 f"(muss mit https://discord.com/api/webhooks/ beginnen, ohne Leerzeichen/Zusätze)")
     return url
 
 
@@ -79,7 +84,10 @@ def post(webhook_url: str, content: str = "", embeds: list | None = None) -> Non
             continue
         if not r.ok:  # nur Statuscode ausgeben, niemals die Webhook-URL
             sys.exit(f"Discord-Fehler: HTTP {r.status_code}")
-        print(f"Gepostet in Kanal-ID {r.json().get('channel_id')}")  # Kanal-ID ist nicht geheim
+        try:
+            print(f"Gepostet in Kanal-ID {r.json().get('channel_id')}")  # Kanal-ID ist nicht geheim
+        except ValueError:
+            print(f"Antwort ohne Discord-Daten (HTTP {r.status_code})")
         time.sleep(1)  # Discord-Webhooks: max. ~30 Nachrichten/Minute
         return
 
@@ -259,11 +267,38 @@ def run_earnings(weekly: bool) -> None:
     chunk_post(hook, title, lines, 0x3498DB)
 
 
+# ================================================================= Prüfen
+def run_check() -> None:
+    """Prüft alle Secrets, ohne etwas zu posten. Gibt nur Kanal-IDs aus, nie URLs."""
+    ok = True
+    for name in ("WEBHOOK_CRYPTO", "WEBHOOK_NEWS", "WEBHOOK_ECON", "WEBHOOK_EARNINGS"):
+        url = os.environ.get(name, "").strip()
+        if not re.match(r"^https://(ptb\.|canary\.)?discord(app)?\.com/api/(v\d+/)?webhooks/\d+/[\w-]+$", url):
+            print(f"FEHLER {name}: keine gültige Discord-Webhook-URL")
+            ok = False
+            continue
+        r = requests.get(url, timeout=20)
+        if r.ok:
+            d = r.json()
+            print(f"OK {name}: Webhook '{d.get('name')}' -> Kanal-ID {d.get('channel_id')}")
+        else:
+            print(f"FEHLER {name}: Discord antwortet HTTP {r.status_code} (Webhook gelöscht?)")
+            ok = False
+    key = os.environ.get("FINNHUB_KEY", "").strip()
+    r = requests.get("https://finnhub.io/api/v1/quote", params={"symbol": "AAPL"},
+                     headers={"X-Finnhub-Token": key}, timeout=20)
+    print(f"{'OK' if r.ok else 'FEHLER'} FINNHUB_KEY: HTTP {r.status_code}")
+    ok = ok and r.ok
+    if not ok:
+        sys.exit(1)
+
+
 # ================================================================= Start
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     {
         "rss": run_rss,
+        "check": run_check,
         "econ_daily": lambda: run_econ(False),
         "econ_weekly": lambda: run_econ(True),
         "earnings_daily": lambda: run_earnings(False),

@@ -70,11 +70,15 @@ def post(webhook_url: str, content: str = "", embeds: list | None = None) -> Non
     if embeds:
         payload["embeds"] = embeds
     for _ in range(3):
-        r = requests.post(webhook_url, json=payload, timeout=20)
+        try:
+            r = requests.post(webhook_url, json=payload, timeout=20)
+        except requests.RequestException as e:  # Fehlermeldung ohne URL
+            sys.exit(f"Discord nicht erreichbar: {type(e).__name__}")
         if r.status_code == 429:  # Rate-Limit von Discord
             time.sleep(float(r.json().get("retry_after", 2)))
             continue
-        r.raise_for_status()
+        if not r.ok:  # nur Statuscode ausgeben, niemals die Webhook-URL
+            sys.exit(f"Discord-Fehler: HTTP {r.status_code}")
         time.sleep(1)  # Discord-Webhooks: max. ~30 Nachrichten/Minute
         return
 
@@ -199,10 +203,12 @@ def finnhub_earnings(start: dt.date, end: dt.date) -> list[dict]:
         sys.exit("Fehlendes Secret: FINNHUB_KEY")
     r = requests.get(
         "https://finnhub.io/api/v1/calendar/earnings",
-        params={"from": start.isoformat(), "to": end.isoformat(), "token": key},
+        params={"from": start.isoformat(), "to": end.isoformat()},
+        headers={"X-Finnhub-Token": key},  # Schlüssel im Header, nicht in der URL
         timeout=20,
     )
-    r.raise_for_status()
+    if not r.ok:  # nur Statuscode ausgeben, niemals den Schlüssel
+        sys.exit(f"Finnhub-Fehler: HTTP {r.status_code}")
     items = [e for e in r.json().get("earningsCalendar", []) if e.get("symbol") in NDX100]
     return sorted(items, key=lambda e: (e["date"], e.get("hour") or "", e["symbol"]))
 

@@ -21,7 +21,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: bersach-news
+  group: bersach-feed
   cancel-in-progress: false
 
 jobs:
